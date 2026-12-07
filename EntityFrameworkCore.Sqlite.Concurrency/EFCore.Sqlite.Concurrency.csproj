@@ -5,6 +5,12 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <LangVersion>latest</LangVersion>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <AnalysisLevel>latest</AnalysisLevel>
+        <EnablePackageValidation>true</EnablePackageValidation>
+        <PackageValidationBaselineVersion>10.1.1</PackageValidationBaselineVersion>
+        <EnableStrictModeForBaselineValidation>true</EnableStrictModeForBaselineValidation>
+        <EnableStrictModeForCompatibleTfms>true</EnableStrictModeForCompatibleTfms>
         <RootNamespace>EntityFrameworkCore.Sqlite.Concurrency</RootNamespace>
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -50,10 +56,10 @@ DEPENDENCIES
   and Microsoft.Extensions.* packages move from 10.0.12 to 10.0.15 (SQLitePCLRaw 2.1.13).
 
 BEHAVIOR
-• The command interceptor now also rewrites deferred BEGIN statements that include the
-  trailing semicolon EF Core emits ("BEGIN TRANSACTION;"). BEGIN IMMEDIATE and
-  BEGIN EXCLUSIVE are still left unchanged. ADO.NET BeginTransaction already uses
-  BEGIN IMMEDIATE and is unchanged from EF Core 10.
+• The command interceptor rewrites a command only when it is entirely a deferred BEGIN
+  (optional whitespace and one trailing semicolon). Batches, comments, trigger bodies,
+  savepoints, and BEGIN IMMEDIATE / EXCLUSIVE are not rewritten.
+• ExecuteWriteAsync retries SQLITE_BUSY when EF Core wraps it in DbUpdateException.
 
 NO PUBLIC API BREAKING CHANGES.
 ]]>

@@ -29,7 +29,9 @@ public class ThreadSafeSqliteContext<TContext> : DbContext where TContext : DbCo
     /// <param name="options">The options.</param>
     public ThreadSafeSqliteContext(DbContextOptions options) : base(options)
     {
+#pragma warning disable EF1001 // SqliteOptionsExtension is internal; it is the only way to read the connection EF was configured with.
         var extension = options.FindExtension<SqliteOptionsExtension>();
+#pragma warning restore EF1001
         if (extension?.ConnectionString != null)
             _connectionString = SqliteConnectionEnhancer.GetOptimizedConnectionString(extension.ConnectionString);
         else if (extension?.Connection != null)
@@ -97,38 +99,62 @@ public class ThreadSafeSqliteContext<TContext> : DbContext where TContext : DbCo
                     // The interceptor will upgrade this BEGIN to BEGIN IMMEDIATE, ensuring
                     // no later statement in the transaction fails with SQLITE_BUSY before
                     // commit (as long as UpgradeTransactionsToImmediate is true).
+                    ct.ThrowIfCancellationRequested();
                     await using var transaction = await Database.BeginTransactionAsync(
-                        System.Data.IsolationLevel.Serializable, ct);
+                        System.Data.IsolationLevel.Serializable, ct).ConfigureAwait(false);
 
-                    var result = await operation((TContext)(object)this);
-                    await SaveChangesAsync(ct);
-                    await transaction.CommitAsync(ct);
+                    var result = await operation((TContext)(object)this).ConfigureAwait(false);
+                    await SaveChangesAsync(ct).ConfigureAwait(false);
+                    await transaction.CommitAsync(ct).ConfigureAwait(false);
 
                     return result;
                 }
-                catch (SqliteException ex) when (SqliteErrorCodes.IsAnyBusy(ex))
+                catch (Exception ex) when (TryGetBusy(ex, out var busy))
                 {
                     attempt++;
                     if (attempt >= maxRetryAttempts)
                     {
-                        var kind = SqliteErrorCodes.IsBusySnapshot(ex)
+                        var kind = SqliteErrorCodes.IsBusySnapshot(busy)
                             ? "SQLITE_BUSY_SNAPSHOT (stale read snapshot — another writer committed after this transaction began)"
-                            : $"SQLITE_BUSY (extended code {ex.SqliteExtendedErrorCode})";
+                            : $"SQLITE_BUSY (extended code {busy.SqliteExtendedErrorCode})";
 
                         throw new TimeoutException(
                             $"SQLite database busy after {attempt} retry attempt(s). " +
                             $"Error: {kind}. " +
                             $"Consider increasing MaxRetryAttempts or BusyTimeout.",
-                            ex);
+                            busy);
                     }
 
                     // Exponential backoff with full jitter: sleep in [baseDelay, 2×baseDelay].
                     var baseDelay = 100 * Math.Pow(2, attempt);
                     var jitter    = Random.Shared.NextDouble() * baseDelay;
-                    await Task.Delay(TimeSpan.FromMilliseconds(baseDelay + jitter), ct);
+                    await Task.Delay(TimeSpan.FromMilliseconds(baseDelay + jitter), ct).ConfigureAwait(false);
                 }
             }
-        }, ct);
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// True for <c>SQLITE_BUSY</c>, including the form EF Core wraps in <see cref="DbUpdateException"/>.
+    /// <c>SQLITE_LOCKED</c> is not busy and is not retried.
+    /// </summary>
+    private static bool TryGetBusy(Exception ex, out SqliteException busy)
+    {
+        SqliteException? sqlite = ex switch
+        {
+            SqliteException se => se,
+            DbUpdateException { InnerException: SqliteException inner } => inner,
+            _ => null
+        };
+
+        if (sqlite is not null && SqliteErrorCodes.IsAnyBusy(sqlite))
+        {
+            busy = sqlite;
+            return true;
+        }
+
+        busy = null!;
+        return false;
     }
 
     /// <summary>
@@ -142,9 +168,9 @@ public class ThreadSafeSqliteContext<TContext> : DbContext where TContext : DbCo
     {
         await ExecuteWriteAsync(async ctx =>
         {
-            await operation(ctx);
+            await operation(ctx).ConfigureAwait(false);
             return true;
-        }, ct);
+        }, ct).ConfigureAwait(false);
     }
 
     /// <summary>

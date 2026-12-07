@@ -44,7 +44,7 @@ options.UseSqliteWithConcurrency("Data Source=app.db");
 |---|---|
 | `SQLITE_BUSY` / `database is locked` under concurrent writes | Channel-based write queue serializes all writes — zero contention errors |
 | `SQLITE_BUSY_SNAPSHOT` mid-transaction | Automatic `BEGIN IMMEDIATE` upgrade prevents stale read snapshots |
-| Slow bulk inserts | `BulkInsertOptimizedAsync` — about 161x versus per-entity `SaveChangesAsync` in the published benchmark (1,000 separate transactions vs one batched write). That ratio is not a comparison against an already-batched baseline. |
+| Slow bulk inserts | `BulkInsertOptimizedAsync` batches writes. On this repo's latest ShortRun (1,000 entities) it was about 4.5x faster than per-entity `SaveChangesAsync`, and about 100x at 10,000 entities. An older Windows run reported ~161x at 1,000 entities against a much slower baseline. See the performance guide. |
 | Read contention during writes | WAL mode enabled automatically — reads never block behind writes |
 | Manual retry logic | Built-in exponential backoff with full jitter for all `SQLITE_BUSY*` variants |
 | `DbContext` not thread-safe | `IDbContextFactory<T>` wiring and `ThreadSafeSqliteContext<T>` base class |
@@ -197,16 +197,20 @@ A: EF Core's `DbContext` is not thread-safe by design — it tracks entity state
 
 ## Benchmark Results
 
-Measured with [BenchmarkDotNet v0.14.0](https://benchmarkdotnet.org) on .NET 10.0.2 / Windows 11 / Intel i7-13700K:
+Latest measurement: [BenchmarkDotNet v0.14.0](https://benchmarkdotnet.org) **ShortRun** (3 warmup, 3 iterations) on Linux, 4 vCPU Intel Xeon, .NET 10.0.15 and .NET 11.0.0. Intervals are wide because N=3. The baseline is per-entity `SaveChangesAsync`, not an already-batched import.
 
-| Benchmark | Standard EF Core | This Package | Ratio |
-|---|---|---|---|
-| `BulkInsertOptimizedAsync` — 1,000 entities | **4,500 ms** | **28 ms** | ~161x faster |
-| Concurrent writes (50 tasks, `Task.WhenAll`) | throws `SQLITE_BUSY` | completes cleanly | ∞ |
+| Runtime | Entities | Per-entity `SaveChangesAsync` | `BulkInsertOptimizedAsync` | Approx. speedup |
+|---|---|---|---|---|
+| .NET 10.0.15 | 1,000 | 240 ms | 54 ms | ~4.5x |
+| .NET 10.0.15 | 10,000 | 12.2 s | 118 ms | ~100x |
+| .NET 11.0.0 | 1,000 | 224 ms | 57 ms | ~3.9x |
+| .NET 11.0.0 | 10,000 | 13.3 s | 127 ms | ~105x |
 
-> Bulk insert: baseline calls `SaveChangesAsync()` per entity (1,000 individual transactions); package uses a single batched write. That is the only bulk-insert ratio published in this repo — there is no separate 5–10x measurement. Full numbers and reproduce command: `docs/performance-guide.md`.
->
-> Reproduce: `dotnet run -c Release --project EFCore.Sqlite.Concurrency.Benchmarks -- --job short`
+An earlier run on .NET 10.0.2 / Windows 11 / Intel i7-13700K reported 4,500 ms vs 28 ms (~161x) for 1,000 entities. This VM's per-entity baseline was 240 ms, not 4.5 s, so that 161x figure is not the current result.
+
+Concurrent `SaveChangesSerializedAsync` (50 writers, 10 rows each) completed in about 25 ms on .NET 10 and 22 ms on .NET 11. Plain EF Core throws `SQLITE_BUSY` under that load. A short parallel-read benchmark with no concurrent writer did not show a WAL speedup. Details: `docs/performance-guide.md`.
+
+Reproduce: `dotnet run -c Release -f net10.0 --project EFCore.Sqlite.Concurrency.Benchmarks -- --job short`
 
 ---
 
@@ -220,12 +224,30 @@ Measured with [BenchmarkDotNet v0.14.0](https://benchmarkdotnet.org) on .NET 10.
 
 ---
 
+## Upgrading from 10.x
+
+11.0.0 keeps the 10.1.1 public API.
+
+```csharp
+// net10.0 app — same call, package now depends on EF Core 10.0.15
+options.UseSqliteWithConcurrency("Data Source=app.db");
+
+// net11.0 app — same call, resolved against EF Core 11
+options.UseSqliteWithConcurrency("Data Source=app.db");
+```
+
+Retarget the project to `net11.0` only when the rest of the app moves to EF Core 11. A `net8.0` or `net9.0` project gets the `netstandard2.0` connection layer, not the EF Core extension methods. Details: [migration guide](docs/migration-guide.md).
+
 ## System Requirements
 
-- .NET 11 (EF Core 11 APIs), .NET 10 (EF Core 10 APIs), or netstandard 2.0 (connection layer only)
-- Entity Framework Core 11.0 on `net11.0`, or Entity Framework Core 10.0.x on `net10.0`
-- Microsoft.Data.Sqlite 11.0 on `net11.0`, or Microsoft.Data.Sqlite 10.0.x on `net10.0` and `netstandard2.0`
-- SQLite 3.35.0+ (WAL2 and `SQLITE_BUSY_SNAPSHOT` require 3.37.0+)
+| Target | What this package references |
+|---|---|
+| `net11.0` | EF Core 11.0.0, Microsoft.Data.Sqlite 11.0.0 |
+| `net10.0` | EF Core 10.0.15, Microsoft.Data.Sqlite 10.0.15 |
+| `netstandard2.0` (also what `net8.0` / `net9.0` restore) | Microsoft.Data.Sqlite 10.0.15. No EF Core APIs. |
+| .NET Framework, UWP, classic Xamarin | Not supported |
+
+SQLite 3.35.0+ (WAL2 and `SQLITE_BUSY_SNAPSHOT` require 3.37.0+).
 
 ## License
 

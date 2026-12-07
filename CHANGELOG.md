@@ -20,11 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - net10.0 and netstandard2.0 dependencies from 10.0.12 to 10.0.15 (`SQLitePCLRaw` 2.1.13). The benchmarks project EF Core pin moved from 10.0.9 to 10.0.15.
-- Package version is 11.0.0 so it tracks the highest supported EF Core major. The public API is unchanged.
+- Package version is 11.0.0 so it tracks the highest supported EF Core major. The public API is unchanged. Assembly version moves from 10.1.1.0 to 11.0.0.0 with it; package validation suppresses only that CP0003 difference.
+- README benchmark figures now follow a ShortRun on a 4-vCPU Linux VM (~4.5x at 1,000 entities, ~100x at 10,000). The older ~161x Windows figure is kept only as historical context.
 - CI and the NuGet deploy workflow install the .NET 10 and .NET 11 SDKs and run the test project on both `net10.0` and `net11.0`.
 
 ### Fixed
-- The command interceptor now rewrites deferred `BEGIN` statements that include the trailing semicolon EF Core generates (`BEGIN TRANSACTION;`). `BEGIN IMMEDIATE` and `BEGIN EXCLUSIVE` are still left unchanged.
+- The command interceptor rewrites a command only when the whole text is a deferred `BEGIN` (`BEGIN`, `BEGIN TRANSACTION`, `BEGIN DEFERRED`, `BEGIN DEFERRED TRANSACTION`), including extra whitespace and one trailing semicolon. Batches, comments, trigger bodies, savepoints, and `BEGIN IMMEDIATE` / `EXCLUSIVE` are left unchanged.
+- `ThreadSafeSqliteContext.ExecuteWriteAsync` retries `SQLITE_BUSY` when EF Core wraps it in `DbUpdateException`. `SQLITE_LOCKED` is still not retried.
+- Cancelling a write that is already queued no longer leaves a faulted completion unobserved. Disposing a write queue is idempotent and drains work already accepted.
 - Removed committed `nupkg` / `snupkg` files, `.claude/settings.local.json`, and `*.DotSettings.user` from the repository.
 
 ---

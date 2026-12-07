@@ -82,6 +82,11 @@ public static class SqliteConcurrencyExtensions
     ///   <b>SQLITE_LOCKED</b> (same-connection conflict) is not retried and propagates
     ///   immediately, as it indicates an application-level bug.
     /// </para>
+    /// <para>
+    /// The delegate runs again from the start after a busy error. It must be safe to
+    /// run more than once. Work that already committed is not rolled back by this method.
+    /// Cancellation is observed before the first attempt and during the backoff delay.
+    /// </para>
     /// </remarks>
     public static async Task<T> ExecuteWithRetryAsync<T>(
         this DbContext context,
@@ -89,12 +94,14 @@ public static class SqliteConcurrencyExtensions
         int maxRetries = 3,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         int attempt = 0;
         while (true)
         {
             try
             {
-                return await operation(context);
+                return await operation(context).ConfigureAwait(false);
             }
             catch (SqliteException ex) when (SqliteErrorCodes.IsAnyBusy(ex) && attempt < maxRetries)
             {
@@ -109,7 +116,7 @@ public static class SqliteConcurrencyExtensions
                 // herd") when multiple threads hit contention simultaneously.
                 var baseDelay = 100 * Math.Pow(2, attempt);
                 var jitter    = Random.Shared.NextDouble() * baseDelay;
-                await Task.Delay(TimeSpan.FromMilliseconds(baseDelay + jitter), cancellationToken);
+                await Task.Delay(TimeSpan.FromMilliseconds(baseDelay + jitter), cancellationToken).ConfigureAwait(false);
 
                 // For SQLITE_BUSY_SNAPSHOT the operation lambda will restart on the next
                 // loop iteration, which is correct: it allows the caller to re-query any
@@ -183,7 +190,7 @@ public static class SqliteConcurrencyExtensions
         ArgumentNullException.ThrowIfNull(saveChangesAsync);
 
         if (SqliteConnectionEnhancer.IsWriteLockHeld.Value)
-            return await saveChangesAsync(cancellationToken);
+            return await saveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         var connectionString = context.Database.GetDbConnection().ConnectionString;
         var enhancedConnectionString = SqliteConnectionEnhancer.GetOptimizedConnectionString(connectionString);
@@ -197,15 +204,15 @@ public static class SqliteConcurrencyExtensions
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    return await saveChangesAsync(cancellationToken);
+                    return await saveChangesAsync(cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (attempt < maxRetries && IsRetryableSqliteBusy(ex))
                 {
-                    await Task.Delay(delayMs, cancellationToken);
+                    await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
                     delayMs = Math.Min(delayMs * 2, 2000);
                 }
             }
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     // EF Core wraps SqliteException in DbUpdateException when SaveChangesAsync fails,
@@ -232,8 +239,8 @@ public static class SqliteConcurrencyExtensions
     {
         if (SqliteConnectionEnhancer.IsWriteLockHeld.Value)
         {
-            await context.AddRangeAsync(entities, cancellationToken);
-            await context.SaveChangesAsync(cancellationToken);
+            await context.AddRangeAsync(entities, cancellationToken).ConfigureAwait(false);
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             context.ChangeTracker.Clear();
             return;
         }
@@ -244,17 +251,17 @@ public static class SqliteConcurrencyExtensions
 
         await queue.EnqueueAsync(async () =>
         {
-            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
             foreach (var batch in entities.Chunk(1000))
             {
-                await context.AddRangeAsync(batch, cancellationToken);
-                await context.SaveChangesAsync(cancellationToken);
+                await context.AddRangeAsync(batch, cancellationToken).ConfigureAwait(false);
+                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 context.ChangeTracker.Clear();
             }
 
-            await transaction.CommitAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return 0;
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
     }
 }

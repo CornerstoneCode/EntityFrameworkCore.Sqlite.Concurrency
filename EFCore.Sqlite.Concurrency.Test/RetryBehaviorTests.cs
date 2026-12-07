@@ -70,6 +70,24 @@ public class RetryBehaviorTests
     }
 
     [Fact]
+    public async Task ExecuteWithRetryAsync_HonorsCancellationBeforeTheFirstAttempt()
+    {
+        await using var context = new ProbeContext(ConnectionStrings.Unique());
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var calls = 0;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            context.ExecuteWithRetryAsync(_ =>
+            {
+                calls++;
+                return Task.FromResult(1);
+            }, cancellationToken: cts.Token));
+
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
     public async Task ExecuteWithRetryAsync_DoesNotRetryLockedOrUnrelatedExceptions()
     {
         await using var context = new ProbeContext(ConnectionStrings.Unique());
@@ -139,6 +157,25 @@ public class RetryBehaviorTests
 
         Assert.Equal(SqliteErrorCodes.BusySnapshot, ex.SqliteExtendedErrorCode);
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task ExecuteWriteAsync_RetriesBusyWrappedInDbUpdateException()
+    {
+        await using var context = new ThreadSafeSqliteStressContext(ConnectionStrings.Unique());
+        await context.Database.EnsureCreatedAsync();
+        var calls = 0;
+
+        var result = await context.ExecuteWriteAsync<int>(_ =>
+        {
+            calls++;
+            if (calls < 3)
+                throw new DbUpdateException("wrapped", Busy(SqliteErrorCodes.Busy));
+            return Task.FromResult(9);
+        });
+
+        Assert.Equal(9, result);
+        Assert.Equal(3, calls);
     }
 
     private static SqliteException Busy(int extendedErrorCode)

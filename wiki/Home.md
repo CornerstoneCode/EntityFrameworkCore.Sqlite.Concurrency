@@ -168,13 +168,12 @@ This package implements this correctly: `ExecuteWithRetryAsync` reruns the entir
 
 ## Performance — Real Benchmark Results
 
-Measured with BenchmarkDotNet v0.14.0 on .NET 10.0.2 / Windows 11 / Intel i7-13700K:
+Current numbers are in [docs/performance-guide.md](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/docs/performance-guide.md). A ShortRun on a 4-vCPU Linux VM measured about 4.5x at 1,000 entities and about 100x at 10,000 versus per-entity `SaveChangesAsync`. An older Windows run (4,500 ms vs 28 ms, ~161x at 1,000 entities) was not reproduced on that VM.
 
-| Operation | Standard EF Core + SQLite | EntityFrameworkCore.Sqlite.Concurrency | Improvement |
-|---|---|---|---|
-| Bulk insert — 1,000 entities | 4,500 ms (1,000 individual transactions) | **28 ms** (single batched write) | ~161x faster |
-| Concurrent writes — 50 `Task.WhenAll` writers | throws `SQLITE_BUSY` immediately | all 50 complete, zero errors | |
-| Parallel reads during write | blocked until writer finishes | concurrent — WAL mode | |
+| Operation | Standard EF Core + SQLite | This package |
+|---|---|---|
+| Concurrent writes — 50 `Task.WhenAll` writers | throws `SQLITE_BUSY` | completes, zero errors |
+| Reads while a write is in progress | blocked in rollback-journal mode | allowed in WAL mode |
 
 Reproduce: `dotnet run -c Release --project EFCore.Sqlite.Concurrency.Benchmarks -- --job short`
 

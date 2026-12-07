@@ -118,6 +118,25 @@ above — the most common cause is a shared `DbContext` across concurrent tasks.
 
 ---
 
+## Upgrading to 11.0.0
+
+11.0.0 adds a `net11.0` build for EF Core 11. The public API is the same as 10.1.1.
+
+| Your app targets | What you get |
+|---|---|
+| `net11.0` | This package built against EF Core 11.0.0 and Microsoft.Data.Sqlite 11.0.0 |
+| `net10.0` | This package built against EF Core 10.0.15 and Microsoft.Data.Sqlite 10.0.15 |
+| `net8.0` or `net9.0` | The `netstandard2.0` connection layer only (`SqliteConnectionEnhancer`, `SqliteConcurrencyOptions`). EF Core APIs such as `UseSqliteWithConcurrency` are not in that asset. EF Core 8/9 apps should stay on a matching EF 8/9 provider; this package does not target those EF majors. |
+| .NET Framework, UWP, classic Xamarin | Not supported. Microsoft.Data.Sqlite 11 dropped them, and the `netstandard2.0` asset stays on Microsoft.Data.Sqlite 10.0.x only so it can still load on `netstandard2.0`. |
+
+No code change is required when moving a `net10.0` app from 10.1.1 to 11.0.0. Move the project to `net11.0` and EF Core 11 together when you want the EF Core 11 build. Do not reference EF Core 11 from a `net10.0` project; that restore fails with NU1202.
+
+`ExecuteWithRetryAsync` and `ThreadSafeSqliteContext.ExecuteWriteAsync` rerun the whole delegate after `SQLITE_BUSY` or `SQLITE_BUSY_SNAPSHOT`. The delegate must be safe to run again. `SQLITE_LOCKED` is not retried. `SaveChangesSerializedAsync` retries `SQLITE_BUSY` (including when EF wraps it in `DbUpdateException`) and does not retry `SQLITE_BUSY_SNAPSHOT`, because repeating the same save does not refresh a stale snapshot.
+
+The per-database write queue lives for the process. Disposing a `DbContext` does not shut the queue down.
+
+---
+
 ## Version History
 
 | Version | Highlights |

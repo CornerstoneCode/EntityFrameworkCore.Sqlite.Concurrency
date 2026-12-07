@@ -142,18 +142,43 @@ if (status.IsBusy && status.TotalWalFrames > 5000)
 
 ## Benchmark Results
 
-Measured with **BenchmarkDotNet v0.14.0** on `.NET 10.0.2 (10.0.225.61305), X64 RyuJIT AVX2` / Windows 11 / Intel i7-13700K:
+### Latest run (this repository, ShortRun)
 
-| Method | EntityCount | Mean | StdDev | N |
-|---|---|---|---|---|
-| `Baseline_SaveChangesPerEntity` (plain EF Core) | 1,000 | 4,500 ms | 80 ms | 3 |
-| `Package_BulkInsertOptimizedAsync` | 1,000 | **28.0 ms** | 3.3 ms | 84 |
+BenchmarkDotNet v0.14.0, job **ShortRun** (WarmupCount=3, IterationCount=3, LaunchCount=1). Hardware reported by BenchmarkDotNet: X64 RyuJIT AVX-512, 4 vCPU Intel Xeon, Linux. Confidence intervals are wide because N=3; the means below are what the run printed.
 
-**Ratio: ~161x faster** for this batch-insert workload.
+**.NET 10.0.15**
 
-The baseline calls `SaveChangesAsync()` once per entity — 1,000 individual transactions, each with its own disk sync. The package uses a single batched write: one transaction, `ChangeTracker.Clear()` between chunks, WAL-tuned PRAGMAs.
+| Method | Parameter | Mean | StdDev |
+|---|---|---|---|
+| Per-entity `SaveChangesAsync` | 1,000 entities | 240 ms | 19 ms |
+| `BulkInsertOptimizedAsync` | 1,000 entities | 54 ms | 8.8 ms |
+| Per-entity `SaveChangesAsync` | 10,000 entities | 12,177 ms | 392 ms |
+| `BulkInsertOptimizedAsync` | 10,000 entities | 118 ms | 15 ms |
+| `SaveChangesSerializedAsync` | 10 writers × 10 rows | 5.8 ms | 0.11 ms |
+| `SaveChangesSerializedAsync` | 50 writers × 10 rows | 25 ms | 0.39 ms |
+| Plain parallel reads (no writer) | 20 readers, 500 rows | 963 µs | 54 µs |
+| WAL parallel reads (no writer) | 20 readers, 500 rows | 1,536 µs | 154 µs |
 
-This is the only bulk-insert ratio in the repository. README uses this ~161x figure. There is no separate measurement behind a "typically 5–10x" claim, and the ratio is against per-entity `SaveChangesAsync`, not against an import that is already batched.
+**.NET 11.0.0**
+
+| Method | Parameter | Mean | StdDev |
+|---|---|---|---|
+| Per-entity `SaveChangesAsync` | 1,000 entities | 224 ms | 12 ms |
+| `BulkInsertOptimizedAsync` | 1,000 entities | 57 ms | 4.7 ms |
+| Per-entity `SaveChangesAsync` | 10,000 entities | 13,340 ms | 253 ms |
+| `BulkInsertOptimizedAsync` | 10,000 entities | 127 ms | 37 ms |
+| `SaveChangesSerializedAsync` | 10 writers × 10 rows | 5.5 ms | 0.24 ms |
+| `SaveChangesSerializedAsync` | 50 writers × 10 rows | 22 ms | 0.37 ms |
+| Plain parallel reads (no writer) | 20 readers, 500 rows | 1.20 ms | 0.12 ms |
+| WAL parallel reads (no writer) | 20 readers, 500 rows | 2.53 ms | 0.30 ms |
+
+Speedup versus per-entity saves is about **4.5x at 1,000 entities** and about **100x at 10,000** on .NET 10, and about **3.9x / 105x** on .NET 11. That is the same shape of comparison as before (one save per entity versus one batched write). It is not a comparison against an import that is already batched.
+
+The read benchmark has no concurrent writer, so it does not measure "reads during writes." On this run WAL reads were slower and the error bars are larger than the gap. Do not treat that as a WAL regression under write load; it is an idle-read result with N=3.
+
+### Earlier Windows run (not reproduced here)
+
+A previous measurement on `.NET 10.0.2` / Windows 11 / Intel i7-13700K reported 4,500 ms versus 28 ms (~161x) for 1,000 entities, with a larger iteration count on the package side. This Linux VM's per-entity baseline was 240 ms, not 4.5 s, so that 161x figure is historical context only.
 
 Concurrent write benchmarks (`Task.WhenAll` with 50 concurrent writers) have no meaningful baseline — plain EF Core throws `SQLITE_BUSY` immediately under concurrent write load. The package handles 50 concurrent writers with zero exceptions.
 

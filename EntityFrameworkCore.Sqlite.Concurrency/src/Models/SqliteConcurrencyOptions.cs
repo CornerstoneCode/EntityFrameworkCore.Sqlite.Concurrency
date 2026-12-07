@@ -107,7 +107,10 @@ public class SqliteConcurrencyOptions : IEquatable<SqliteConcurrencyOptions>
     /// </para>
     /// <para>
     /// Commands that already contain <c>IMMEDIATE</c> or <c>EXCLUSIVE</c> are never
-    /// modified.
+    /// modified. A command is rewritten only when its entire text is a deferred start
+    /// (<c>BEGIN</c>, <c>BEGIN TRANSACTION</c>, <c>BEGIN DEFERRED</c>, or
+    /// <c>BEGIN DEFERRED TRANSACTION</c>), with optional whitespace and one trailing
+    /// semicolon. Batches, comments, trigger bodies, and savepoints are left unchanged.
     /// </para>
     /// </remarks>
     public bool UpgradeTransactionsToImmediate { get; set; } = true;
@@ -141,8 +144,7 @@ public class SqliteConcurrencyOptions : IEquatable<SqliteConcurrencyOptions>
     /// <remarks>
     /// When provided, the library logs <c>SQLITE_BUSY*</c> events (Warning),
     /// checkpoint-blocked detections (Warning), and <c>BEGIN IMMEDIATE</c> upgrades
-    /// (Debug). In a DI scenario, prefer
-    /// <see cref="ExtensionMethods.SqliteConcurrencyServiceCollectionExtensions.AddConcurrentSqliteDbContext{TContext}(Microsoft.Extensions.DependencyInjection.IServiceCollection, string, System.Action{SqliteConcurrencyOptions}?, Microsoft.Extensions.DependencyInjection.ServiceLifetime)"/>
+    /// (Debug). In a DI scenario, prefer <c>AddConcurrentSqliteDbContext&lt;T&gt;</c>,
     /// which resolves the factory automatically.
     /// </remarks>
     public ILoggerFactory? LoggerFactory { get; set; }

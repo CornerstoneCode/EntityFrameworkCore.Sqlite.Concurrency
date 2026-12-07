@@ -112,11 +112,12 @@ jobs:
 
             ### Real BenchmarkDotNet Results
 
-            Measured on .NET 10.0.2 / Windows 11 / Intel i7-13700K:
+            Measured with BenchmarkDotNet ShortRun on Linux, 4 vCPU, .NET 10.0.15. See the performance guide for .NET 11 and the older Windows run.
 
             | Operation | Standard EF Core | This Package | Ratio |
             |---|---|---|---|
-            | Bulk insert — 1,000 entities | 4,500 ms | **28 ms** | ~161x faster |
+            | Bulk insert — 1,000 entities (Linux ShortRun, .NET 10) | 240 ms | **54 ms** | ~4.5x |
+            | Bulk insert — 10,000 entities (same run) | 12.2 s | **118 ms** | ~100x |
             | Concurrent writes — 50 tasks (`Task.WhenAll`) | throws `SQLITE_BUSY` | completes cleanly | N/A |
 
             ---
@@ -165,7 +166,7 @@ jobs:
 
             **Bulk import:**
             ```csharp
-            await context.BulkInsertOptimizedAsync(records); // 161x faster than SaveChanges-per-entity
+            await context.BulkInsertOptimizedAsync(records); // batched; see the performance guide for measured ratios
             ```
 
             ---
@@ -191,7 +192,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push to NuGet
-        run: dotnet nuget push "out/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate --api-key ${{ secrets.NUGET_API_KEY }}
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: dotnet nuget push "out/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate --api-key "$NUGET_API_KEY"
 
       - name: Push to GitHub Packages
         run: dotnet nuget push "out/*.nupkg" --source https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json --skip-duplicate --api-key ${{ secrets.GITHUB_TOKEN }}
