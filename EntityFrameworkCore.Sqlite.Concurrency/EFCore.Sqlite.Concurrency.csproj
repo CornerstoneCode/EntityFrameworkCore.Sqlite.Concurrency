@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFrameworks>net10.0;netstandard2.0</TargetFrameworks>
+        <TargetFrameworks>net11.0;net10.0;netstandard2.0</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <LangVersion>latest</LangVersion>
@@ -12,7 +12,7 @@
 
         <!-- Core Package Identity -->
         <PackageId>EntityFrameworkCore.Sqlite.Concurrency</PackageId>
-        <Version>10.1.1</Version>
+        <Version>11.0.0</Version>
 
         <!-- Core Metadata for Trust & Recognition -->
         <Authors>Mike Gotfryd</Authors>
@@ -22,57 +22,40 @@
         <!-- ========== CRITICAL SEO OPTIMIZATIONS ========== -->
         <!-- 1. OPTIMIZED DESCRIPTION (Front-loaded value + discoverability) -->
         <Description>
-            Solve SQLite concurrency errors (SQLITE_BUSY, "database is locked", SQLITE_BUSY_SNAPSHOT) in 
-            Entity Framework Core with drop-in write serialization. Implements Channel-based queuing, 
-            automatic BEGIN IMMEDIATE transaction upgrades, exponential-backoff retry with full jitter, 
-            WAL-mode optimization, and 10x faster bulk inserts. Solves multi-writer, multi-reader conflicts 
-            without connection pooling complexity. Works with .NET 10 and netstandard 2.0 runtimes. 
-            Security: Updated SQLitePCLRaw.core to 2.1.12 (fixes GHSA-2m69-gcr7-jv3q).
+            Solve SQLite concurrency errors (SQLITE_BUSY, "database is locked", SQLITE_BUSY_SNAPSHOT) in
+            Entity Framework Core with drop-in write serialization. Implements Channel-based queuing,
+            automatic BEGIN IMMEDIATE transaction upgrades, exponential-backoff retry with full jitter,
+            WAL-mode optimization, and batched bulk inserts. Solves multi-writer, multi-reader conflicts
+            without connection pooling complexity. Targets net11.0 (EF Core 11), net10.0 (EF Core 10.0.x),
+            and netstandard 2.0 (connection layer on Microsoft.Data.Sqlite 10.0.x).
         </Description>
 
         <!-- 2. ENHANCED TAGS (SEO + Discovery) -->
-        <PackageTags>sqlite sqlite3 entity-framework-core efcore concurrency thread-safe multi-threading database-locked sqlite-busy sqlite-busy-snapshot error-5 write-serialization channel-queue netstandard2 efcore-concurrency performance bulk-insert parallel-reads write-ahead-logging wal dotnet-10 entity-framework orm database-provider high-performance async transactions locking queue background-service task-whenall sql-locking deadlock-prevention database-concurrency write-queue security vulnerability patch</PackageTags>
+        <PackageTags>sqlite sqlite3 entity-framework-core efcore concurrency thread-safe multi-threading database-locked sqlite-busy sqlite-busy-snapshot error-5 write-serialization channel-queue netstandard2 efcore-concurrency performance bulk-insert parallel-reads write-ahead-logging wal dotnet-10 dotnet-11 efcore-11 net11 entity-framework orm database-provider high-performance async transactions locking queue background-service task-whenall sql-locking deadlock-prevention database-concurrency write-queue</PackageTags>
 
         <!-- 3. STRUCTURED RELEASE NOTES (Clear, SEO-optimized) -->
         <PackageReleaseNotes>
             <![CDATA[
-v10.1.1 — Security Patch: Dependency Upgrade
+v11.0.0 — EF Core 11 / .NET 11, dependency servicing
 
-SECURITY UPDATE
-• Upgraded SQLitePCLRaw.core to 2.1.12 — addresses vulnerability GHSA-2m69-gcr7-jv3q
-  (SQLite core library security fix). All transitive SQLitePCLRaw packages updated.
-  Suppression comment removed; vulnerability now fully patched.
+EF CORE 11
+• Adds a net11.0 target built against Microsoft.EntityFrameworkCore.Sqlite 11.0.0 and
+  Microsoft.Data.Sqlite 11.0.0 (SQLitePCLRaw 3.0.5).
+• net10.0 stays on EF Core 10.0.15. netstandard 2.0 stays on Microsoft.Data.Sqlite 10.0.15.
+  Microsoft.Data.Sqlite 11 no longer supports netstandard2.0, and EF Core 11 ships net11.0 only.
+• Public API is unchanged. Existing net10.0 and netstandard2.0 callers keep compiling.
 
-COMPATIBILITY
-• No API changes. No breaking changes. Zero migration effort.
-• Fully backward compatible with v10.1.0.
+DEPENDENCIES
+• net10.0 and netstandard2.0 Microsoft.EntityFrameworkCore.Sqlite, Microsoft.Data.Sqlite,
+  and Microsoft.Extensions.* packages move from 10.0.12 to 10.0.15 (SQLitePCLRaw 2.1.13).
 
-VERIFICATION
-• All dependencies verified on NuGet.
-• Build passes with 0 errors (3 pre-existing warnings unrelated to security).
-• No outdated packages detected.
+BEHAVIOR
+• The command interceptor now also rewrites deferred BEGIN statements that include the
+  trailing semicolon EF Core emits ("BEGIN TRANSACTION;"). BEGIN IMMEDIATE and
+  BEGIN EXCLUSIVE are still left unchanged. ADO.NET BeginTransaction already uses
+  BEGIN IMMEDIATE and is unchanged from EF Core 10.
 
-===== PREVIOUS RELEASE: v10.1.0 =====
-
-v10.1.0 — Channel-Based Write Queue, netstandard 2.0, Bug Fixes
-
-NEW FEATURES
-• Channel-based write queue: replaces SemaphoreSlim with Channel<IWriteRequest> + single
-  background writer. Eliminates thundering herd; FIFO fairness; lower CPU under concurrent load.
-  Zero API change — existing call sites benefit automatically.
-• WriteQueueCapacity option: new int? on SqliteConcurrencyOptions (null = unbounded).
-  Set a value to create a bounded channel with back-pressure (BoundedChannelFullMode.Wait).
-• netstandard 2.0 TFM: SqliteConnectionEnhancer, SqliteWriteQueue, SqliteConcurrencyOptions
-  now available on any runtime supporting netstandard 2.0. EF Core APIs remain net10.0-only.
-
-BUG FIXES
-• ThreadSafeSqliteContext always used default options: ExecuteWriteAsync was constructing
-  new SqliteConcurrencyOptions() instead of reading registered interceptor options. Fixed
-  via TryGetInterceptor lookup.
-• BulkInsertSafeAsync O(n²) + unbounded ChangeTracker growth: Skip/Take loop replaced with
-  Chunk(1000); ChangeTracker.Clear() added after each batch SaveChangesAsync.
-
-NO BREAKING CHANGES — all existing call sites compile and behave correctly without modification.
+NO PUBLIC API BREAKING CHANGES.
 ]]>
         </PackageReleaseNotes>
         <!-- =============================================== -->
@@ -104,25 +87,33 @@ NO BREAKING CHANGES — all existing call sites compile and behave correctly wit
         <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     </PropertyGroup>
 
-    <!-- Dependencies — EF Core 10.x is net10.0 only; netstandard2.0 gets the data layer only -->
-    <ItemGroup Condition="'$(TargetFramework)' == 'net8.0' or '$(TargetFramework)' == 'net9.0'">
-        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
+    <!--
+      Dependency lines are conditional on purpose.
+      net11.0 uses EF Core 11 / Microsoft.Data.Sqlite 11 (net11.0 and net10.0 assets only).
+      net10.0 and netstandard2.0 stay on the 10.0.x servicing line. Do not retarget those
+      PackageReferences to 11.x: EF Core 11 does not support net10.0, and Microsoft.Data.Sqlite
+      11 does not support netstandard2.0. Dependabot ignores semver-major updates for these ids.
+    -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
     </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.12" />
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
-        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.12" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
-        <PackageReference Include="System.Threading.Channels" Version="10.0.12" />
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+        <PackageReference Include="System.Threading.Channels" Version="10.0.15" />
     </ItemGroup>
 
-    <!-- EF Core source files excluded from netstandard2.0 (EF Core 10+ is net10.0-only) -->
+    <!-- EF Core source files excluded from netstandard2.0 (EF Core 10+ is net10.0-only; EF Core 11 is net11.0-only) -->
     <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
         <Compile Remove="src\SqliteConcurrencyExtensions.cs" />
         <Compile Remove="src\SqliteConcurrencyInterceptor.cs" />

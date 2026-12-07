@@ -4,6 +4,7 @@
 [![Downloads](https://img.shields.io/nuget/dt/EntityFrameworkCore.Sqlite.Concurrency?style=flat-square&color=1C7C54)](https://www.nuget.org/packages/EntityFrameworkCore.Sqlite.Concurrency)
 [![CI](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/actions/workflows/ci.yml/badge.svg)](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-5E2B97?style=flat-square)](https://opensource.org/licenses/MIT)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com)
 [![.NET 10](https://img.shields.io/badge/.NET-10-2A4F7B?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com)
 
 ## Getting this error?
@@ -43,7 +44,7 @@ options.UseSqliteWithConcurrency("Data Source=app.db");
 |---|---|
 | `SQLITE_BUSY` / `database is locked` under concurrent writes | Channel-based write queue serializes all writes — zero contention errors |
 | `SQLITE_BUSY_SNAPSHOT` mid-transaction | Automatic `BEGIN IMMEDIATE` upgrade prevents stale read snapshots |
-| Slow bulk inserts | `BulkInsertOptimizedAsync` — typically 5–10x faster via batching and PRAGMA tuning |
+| Slow bulk inserts | `BulkInsertOptimizedAsync` — about 161x versus per-entity `SaveChangesAsync` in the published benchmark (1,000 separate transactions vs one batched write). That ratio is not a comparison against an already-batched baseline. |
 | Read contention during writes | WAL mode enabled automatically — reads never block behind writes |
 | Manual retry logic | Built-in exponential backoff with full jitter for all `SQLITE_BUSY*` variants |
 | `DbContext` not thread-safe | `IDbContextFactory<T>` wiring and `ThreadSafeSqliteContext<T>` base class |
@@ -174,8 +175,11 @@ A: Since v10.1.0, write serialization uses `Channel<IWriteRequest>` with a singl
 **Q: What does SQLITE_BUSY_SNAPSHOT (error code 517) mean?**
 A: This is a specific variant of `SQLITE_BUSY` (extended code `5 | (2 << 8) = 517`) that fires when a connection's WAL read snapshot became stale after another writer committed mid-transaction. Retrying the same statement produces the same error — the only correct fix is to roll back and restart the entire operation so all reads are re-queried against the current snapshot. This package implements that correctly.
 
+**Q: Does this work with EF Core 11 and .NET 11?**
+A: Yes. A `net11.0` project gets the EF Core 11 / Microsoft.Data.Sqlite 11 build. A `net10.0` project keeps the EF Core 10.0.x build. The public API is the same on both.
+
 **Q: Does this work with netstandard 2.0?**
-A: The connection layer (`SqliteConnectionEnhancer`, `SqliteWriteQueue`, `SqliteConcurrencyOptions`) targets `netstandard2.0`. EF Core-dependent APIs (`UseSqliteWithConcurrency`, `ThreadSafeSqliteContext<T>`, `AddConcurrentSqliteDbContext<T>`) require `net10.0` because EF Core 10 requires it.
+A: The connection layer (`SqliteConnectionEnhancer`, `SqliteWriteQueue`, `SqliteConcurrencyOptions`) targets `netstandard2.0` and references Microsoft.Data.Sqlite 10.0.x. EF Core APIs (`UseSqliteWithConcurrency`, `ThreadSafeSqliteContext<T>`, `AddConcurrentSqliteDbContext<T>`) require `net10.0` (EF Core 10) or `net11.0` (EF Core 11). Microsoft.Data.Sqlite 11 does not support `netstandard2.0`.
 
 **Q: How much overhead does write serialization add?**
 A: Sub-millisecond. Enqueueing to a `Channel` and awaiting a `TaskCompletionSource` adds microseconds per write — negligible compared to actual SQLite I/O. WAL-mode PRAGMA tuning typically more than compensates on read-heavy workloads.
@@ -200,7 +204,7 @@ Measured with [BenchmarkDotNet v0.14.0](https://benchmarkdotnet.org) on .NET 10.
 | `BulkInsertOptimizedAsync` — 1,000 entities | **4,500 ms** | **28 ms** | ~161x faster |
 | Concurrent writes (50 tasks, `Task.WhenAll`) | throws `SQLITE_BUSY` | completes cleanly | ∞ |
 
-> Bulk insert: baseline calls `SaveChangesAsync()` per entity (1,000 individual transactions); package uses a single batched write. Full numbers and reproduce command: `docs/performance-guide.md`.
+> Bulk insert: baseline calls `SaveChangesAsync()` per entity (1,000 individual transactions); package uses a single batched write. That is the only bulk-insert ratio published in this repo — there is no separate 5–10x measurement. Full numbers and reproduce command: `docs/performance-guide.md`.
 >
 > Reproduce: `dotnet run -c Release --project EFCore.Sqlite.Concurrency.Benchmarks -- --job short`
 
@@ -218,9 +222,9 @@ Measured with [BenchmarkDotNet v0.14.0](https://benchmarkdotnet.org) on .NET 10.
 
 ## System Requirements
 
-- .NET 10.0+ (for EF Core APIs) or netstandard 2.0+ (for connection layer only)
-- Entity Framework Core 10.0+
-- Microsoft.Data.Sqlite 10.0+
+- .NET 11 (EF Core 11 APIs), .NET 10 (EF Core 10 APIs), or netstandard 2.0 (connection layer only)
+- Entity Framework Core 11.0 on `net11.0`, or Entity Framework Core 10.0.x on `net10.0`
+- Microsoft.Data.Sqlite 11.0 on `net11.0`, or Microsoft.Data.Sqlite 10.0.x on `net10.0` and `netstandard2.0`
 - SQLite 3.35.0+ (WAL2 and `SQLITE_BUSY_SNAPSHOT` require 3.37.0+)
 
 ## License

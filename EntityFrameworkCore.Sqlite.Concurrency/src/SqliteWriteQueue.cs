@@ -25,7 +25,37 @@ internal sealed class SqliteWriteQueue : IAsyncDisposable
         _writerTask = Task.Run(RunAsync);
     }
 
-    internal async Task<T> EnqueueAsync<T>(Func<Task<T>> work, CancellationToken ct)
+    /// <summary>
+    /// Number of requests sitting in the channel, not including the one the writer is executing.
+    /// Unbounded channels do not report a count; this returns <see langword="null"/> in that case.
+    /// </summary>
+    internal int? PendingCount => _channel.Reader.CanCount ? _channel.Reader.Count : null;
+
+    /// <summary>
+    /// Attempts to queue <paramref name="request"/> without waiting.
+    /// Returns <see langword="false"/> when a bounded channel is at capacity.
+    /// </summary>
+    internal bool TryEnqueue(IWriteRequest request) => _channel.Writer.TryWrite(request);
+
+    /// <summary>
+    /// Completes when the channel will accept another request.
+    /// Already completed when the channel has spare capacity.
+    /// </summary>
+    internal ValueTask<bool> WaitForSpaceAsync(CancellationToken cancellationToken = default)
+        => _channel.Writer.WaitToWriteAsync(cancellationToken);
+
+    /// <summary>
+    /// Queues <paramref name="work"/> and returns once it has been accepted by the channel,
+    /// before the background writer executes it.
+    /// </summary>
+    internal async Task<WriteRequest<T>> EnqueuePendingAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default)
+    {
+        var request = new WriteRequest<T>(work);
+        await _channel.Writer.WriteAsync(request, cancellationToken);
+        return request;
+    }
+
+    internal async Task<T> EnqueueAsync<T>(Func<Task<T>> work, CancellationToken ct = default)
     {
         // Reentrancy: already inside the writer loop's async context — execute directly
         // to prevent deadlock from re-queuing behind ourselves.

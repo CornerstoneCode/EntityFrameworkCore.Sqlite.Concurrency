@@ -6,7 +6,8 @@ Thank you for your interest in contributing. This document covers prerequisites,
 
 ## Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (the library still targets `net10.0` and `netstandard2.0`)
 - Git
 - Any editor (Visual Studio, Rider, VS Code with C# Dev Kit)
 
@@ -37,10 +38,10 @@ dotnet build ... -p:IncludeSpectre=true       # enables SqliteDiagnostics.cs
 ## Tests
 
 ```bash
-dotnet test EFCore.Sqlite.Concurrency.Test/EFCore.Sqlite.Concurrency.Test.csproj --framework net10.0 -c Release
+dotnet test EFCore.Sqlite.Concurrency.Test/EFCore.Sqlite.Concurrency.Test.csproj -c Release
 ```
 
-The test suite contains four correctness-under-load stress tests covering all write paths at 50 concurrent writers with isolated temp databases. All four must pass before submitting a PR.
+That command runs every target framework (`net10.0` and `net11.0`). The suite includes the correctness-under-load stress tests plus focused tests for options validation, `Cache=Shared` rejection, retry / snapshot restart, `WriteQueueCapacity`, and the interceptor. All of them must pass before submitting a PR.
 
 ---
 

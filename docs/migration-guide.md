@@ -122,6 +122,7 @@ above — the most common cause is a shared `DbContext` across concurrent tasks.
 
 | Version | Highlights |
 |---|---|
+| 11.0.0 | `net11.0` / EF Core 11 build. `net10.0` stays on EF Core 10.0.x. Public API unchanged. |
 | 10.1.0 | Channel-based write queue, `WriteQueueCapacity`, netstandard 2.0 TFM, `BulkInsertSafeAsync` O(n) fix and `ChangeTracker.Clear()` |
 | 10.0.3 | `SQLITE_BUSY_SNAPSHOT` correct restart, `AddConcurrentSqliteDbContextFactory<T>`, structured logging, WAL checkpoint monitoring, migration lock recovery |
 | 10.0.2 | `SynchronousMode` option, `UpgradeTransactionsToImmediate` option, startup validation |

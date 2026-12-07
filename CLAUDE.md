@@ -19,13 +19,17 @@ dotnet build ... -p:IncludeMemoryPack=true   # enables MemoryPackExtensions.cs
 dotnet build ... -p:IncludeSpectre=true       # enables SqliteDiagnostics.cs (Spectre.Console)
 ```
 
-**No test projects exist.** CI only restores, builds, and packs.
+Tests live in `EFCore.Sqlite.Concurrency.Test/` and run on `net10.0` and `net11.0`:
+
+```bash
+dotnet test EFCore.Sqlite.Concurrency.Test/EFCore.Sqlite.Concurrency.Test.csproj -c Release
+```
 
 ## Project Overview
 
-This is a .NET 10 NuGet library (`EntityFrameworkCore.Sqlite.Concurrency`) that adds write serialization, WAL-mode optimization, retry logic, and bulk-insert performance on top of `Microsoft.EntityFrameworkCore.Sqlite`. It is a pure library — no apps, no test harness.
+This is a NuGet library (`EntityFrameworkCore.Sqlite.Concurrency`) that adds write serialization, WAL-mode optimization, retry logic, and bulk-insert performance on top of `Microsoft.EntityFrameworkCore.Sqlite`. It is a library plus a test project and a BenchmarkDotNet project.
 
-Target: `net10.0` | Root namespace: `EntityFrameworkCore.Sqlite.Concurrency`
+Targets: `net11.0` (EF Core 11), `net10.0` (EF Core 10.0.x), `netstandard2.0` (connection layer on Microsoft.Data.Sqlite 10.0.x). Root namespace: `EntityFrameworkCore.Sqlite.Concurrency`. Package version tracks the highest supported EF Core major.
 
 ## Architecture
 
@@ -49,11 +53,12 @@ All source lives in `EntityFrameworkCore.Sqlite.Concurrency/src/`.
 ### Key Design Decisions
 
 **Write serialization has two layers:**
-1. Application-level: one `SemaphoreSlim(1,1)` per database file stored in `SqliteConnectionEnhancer._writeLocks`, keyed by normalized connection string.
+1. Application-level: one `SqliteWriteQueue` (`Channel<IWriteRequest>` plus a single background writer) per database file, stored in `SqliteConnectionEnhancer._writeQueues`, keyed by normalized connection string. `GetWriteLock` still exists and is obsolete.
 2. SQLite-level: `busy_timeout` PRAGMA applied on every connection open.
 
 **`SqliteConnectionEnhancer` is the process-global brain:**
-- `_writeLocks` — write-lock registry (one semaphore per DB file)
+- `_writeQueues` — write-queue registry (one channel writer per DB file)
+- `_writeLocks` — obsolete semaphore registry, kept for `GetWriteLock` callers
 - `_interceptors` — enforces consistent options; throws `ArgumentException` on option mismatch for same DB
 - `_initializedDatabases` / `_preparedDatabases` — once-per-process guards (database-scoped PRAGMAs applied once; connection-scoped PRAGMAs applied on every `ConnectionOpened`)
 - `_connectionStringCache` — memoizes optimized connection strings; rejects `Cache=Shared` (incompatible with WAL)

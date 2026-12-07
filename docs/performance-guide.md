@@ -149,9 +149,11 @@ Measured with **BenchmarkDotNet v0.14.0** on `.NET 10.0.2 (10.0.225.61305), X64 
 | `Baseline_SaveChangesPerEntity` (plain EF Core) | 1,000 | 4,500 ms | 80 ms | 3 |
 | `Package_BulkInsertOptimizedAsync` | 1,000 | **28.0 ms** | 3.3 ms | 84 |
 
-**Ratio: ~161x faster** for batch-insert workloads.
+**Ratio: ~161x faster** for this batch-insert workload.
 
 The baseline calls `SaveChangesAsync()` once per entity — 1,000 individual transactions, each with its own disk sync. The package uses a single batched write: one transaction, `ChangeTracker.Clear()` between chunks, WAL-tuned PRAGMAs.
+
+This is the only bulk-insert ratio in the repository. README uses this ~161x figure. There is no separate measurement behind a "typically 5–10x" claim, and the ratio is against per-entity `SaveChangesAsync`, not against an import that is already batched.
 
 Concurrent write benchmarks (`Task.WhenAll` with 50 concurrent writers) have no meaningful baseline — plain EF Core throws `SQLITE_BUSY` immediately under concurrent write load. The package handles 50 concurrent writers with zero exceptions.
 

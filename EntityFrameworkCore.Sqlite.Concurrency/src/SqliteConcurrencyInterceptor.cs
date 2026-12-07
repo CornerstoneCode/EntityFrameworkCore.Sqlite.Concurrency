@@ -159,10 +159,16 @@ public class SqliteConcurrencyInterceptor : DbCommandInterceptor, IDbConnectionI
         if (text.Contains("IMMEDIATE", StringComparison.OrdinalIgnoreCase)) return;
         if (text.Contains("EXCLUSIVE", StringComparison.OrdinalIgnoreCase)) return;
 
-        if (text.Equals("BEGIN", StringComparison.OrdinalIgnoreCase) ||
-            text.Equals("BEGIN TRANSACTION", StringComparison.OrdinalIgnoreCase) ||
-            text.Equals("BEGIN DEFERRED", StringComparison.OrdinalIgnoreCase) ||
-            text.Equals("BEGIN DEFERRED TRANSACTION", StringComparison.OrdinalIgnoreCase))
+        // EF Core's SQLite SQL generator emits "BEGIN TRANSACTION;" (statement
+        // terminator included). Match the same deferred forms with or without
+        // that trailing semicolon. ADO.NET BeginTransaction already sends
+        // BEGIN IMMEDIATE and is left untouched by the Contains check above.
+        var sql = text.EndsWith(';') ? text[..^1].TrimEnd() : text;
+
+        if (sql.Equals("BEGIN", StringComparison.OrdinalIgnoreCase) ||
+            sql.Equals("BEGIN TRANSACTION", StringComparison.OrdinalIgnoreCase) ||
+            sql.Equals("BEGIN DEFERRED", StringComparison.OrdinalIgnoreCase) ||
+            sql.Equals("BEGIN DEFERRED TRANSACTION", StringComparison.OrdinalIgnoreCase))
         {
             command.CommandText = "BEGIN IMMEDIATE";
             _logger?.LogDebug(

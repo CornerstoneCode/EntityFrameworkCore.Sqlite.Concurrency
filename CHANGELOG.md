@@ -9,12 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [11.0.0] - 2026-12-07
+
 ### Added
-- Added a `SaveChangesSerializedAsync` overload that accepts a save delegate, enabling safe serialized `DbContext.SaveChangesAsync` overrides without recursion.
+- **net11.0 / EF Core 11.** The package now multi-targets `net11.0`, `net10.0`, and `netstandard2.0`. The `net11.0` build references Entity Framework Core 11.0.0 and Microsoft.Data.Sqlite 11.0.0. `net10.0` stays on EF Core 10.0.x. `netstandard2.0` stays on Microsoft.Data.Sqlite 10.0.x, because Microsoft.Data.Sqlite 11 no longer supports `netstandard2.0` and EF Core 11 ships `net11.0` only.
+- Focused xUnit coverage for options validation, `Cache=Shared` rejection, `SQLITE_BUSY` / `SQLITE_BUSY_SNAPSHOT` retry and restart, `WriteQueueCapacity`, and the interceptor (`BEGIN IMMEDIATE`, WAL, `busy_timeout`, `synchronous`).
+- `.github/dependabot.yml` for weekly NuGet and GitHub Actions updates. Major bumps of `Microsoft.EntityFrameworkCore*`, `Microsoft.Data.Sqlite*`, `Microsoft.Extensions*`, and `System.Threading.Channels` are ignored so the 10.0.x lines are not rewritten to 11.x.
+
+### Changed
+- net10.0 and netstandard2.0 dependencies from 10.0.12 to 10.0.15 (`SQLitePCLRaw` 2.1.13). The benchmarks project EF Core pin moved from 10.0.9 to 10.0.15.
+- Package version is 11.0.0 so it tracks the highest supported EF Core major. The public API is unchanged.
+- CI and the NuGet deploy workflow install the .NET 10 and .NET 11 SDKs and run the test project on both `net10.0` and `net11.0`.
+
+### Fixed
+- The command interceptor now rewrites deferred `BEGIN` statements that include the trailing semicolon EF Core generates (`BEGIN TRANSACTION;`). `BEGIN IMMEDIATE` and `BEGIN EXCLUSIVE` are still left unchanged.
+- Removed committed `nupkg` / `snupkg` files, `.claude/settings.local.json`, and `*.DotSettings.user` from the repository.
 
 ---
 
 ## [10.1.1] - 2026-10-05
+
+### Added
+- `SaveChangesSerializedAsync` overload that accepts a save delegate, so a `DbContext.SaveChangesAsync` override can serialize the save without calling itself recursively.
 
 ### Security
 - **Upgraded SQLitePCLRaw.core to 2.1.12** — addresses vulnerability [GHSA-2m69-gcr7-jv3q](https://github.com/advisories/GHSA-2m69-gcr7-jv3q)
@@ -108,7 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SqliteDiagnostics` — opt-in Spectre.Console diagnostics UI (`-p:IncludeSpectre=true`).
 - `MemoryPackExtensions` — opt-in MemoryPack serialization (`-p:IncludeMemoryPack=true`).
 
-[Unreleased]: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/compare/v10.1.1...HEAD
+[Unreleased]: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/compare/v11.0.0...HEAD
+[11.0.0]: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/compare/v10.1.1...v11.0.0
 [10.1.1]: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/compare/v10.1.0...v10.1.1
 [10.1.0]: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/compare/v10.0.3...v10.1.0
 [10.0.3]: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/compare/v10.0.2...v10.0.3
