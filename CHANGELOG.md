@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - net10.0 and netstandard2.0 dependencies from 10.0.12 to 10.0.15 (`SQLitePCLRaw` 2.1.13). The benchmarks project EF Core pin moved from 10.0.9 to 10.0.15.
 - Package version is 11.0.0 so it tracks the highest supported EF Core major. The public API is unchanged. Assembly version moves from 10.1.1.0 to 11.0.0.0 with it; package validation suppresses only that CP0003 difference.
-- README benchmark figures now follow a ShortRun on a 4-vCPU Linux VM (~4.5x at 1,000 entities, ~100x at 10,000). The older ~161x Windows figure is kept only as historical context.
+- README, NuGet text, and docs/faq.md describe the package with the measured ShortRun ratios: about 4.5x at 1,000 entities and about 100x at 10,000.
 - CI and the NuGet deploy workflow install the .NET 10 and .NET 11 SDKs and run the test project on both `net10.0` and `net11.0`.
 
 ### Fixed

@@ -18,6 +18,7 @@
 
         <!-- Core Package Identity -->
         <PackageId>EntityFrameworkCore.Sqlite.Concurrency</PackageId>
+        <Title>SQLite Error 5 database is locked (SQLITE_BUSY) for EF Core</Title>
         <Version>11.0.0</Version>
 
         <!-- Core Metadata for Trust & Recognition -->
@@ -27,43 +28,13 @@
 
         <!-- ========== CRITICAL SEO OPTIMIZATIONS ========== -->
         <!-- 1. OPTIMIZED DESCRIPTION (Front-loaded value + discoverability) -->
-        <Description>
-            Solve SQLite concurrency errors (SQLITE_BUSY, "database is locked", SQLITE_BUSY_SNAPSHOT) in
-            Entity Framework Core with drop-in write serialization. Implements Channel-based queuing,
-            automatic BEGIN IMMEDIATE transaction upgrades, exponential-backoff retry with full jitter,
-            WAL-mode optimization, and batched bulk inserts. Solves multi-writer, multi-reader conflicts
-            without connection pooling complexity. Targets net11.0 (EF Core 11), net10.0 (EF Core 10.0.x),
-            and netstandard 2.0 (connection layer on Microsoft.Data.Sqlite 10.0.x).
-        </Description>
+        <Description>Fix SQLite Error 5: 'database is locked' (SQLITE_BUSY) and SQLITE_BUSY_SNAPSHOT in Entity Framework Core and EF Core. Drop-in replacement for UseSqlite that queues concurrent writes, sets WAL and busy timeout, upgrades BEGIN to BEGIN IMMEDIATE, retries with backoff, and batches bulk inserts. About 4.5x faster than per-entity SaveChanges at 1,000 rows and about 100x at 10,000 rows. EF Core 11 on net11.0, EF Core 10.0.x on net10.0, connection layer on netstandard2.0.</Description>
 
         <!-- 2. ENHANCED TAGS (SEO + Discovery) -->
-        <PackageTags>sqlite sqlite3 entity-framework-core efcore concurrency thread-safe multi-threading database-locked sqlite-busy sqlite-busy-snapshot error-5 write-serialization channel-queue netstandard2 efcore-concurrency performance bulk-insert parallel-reads write-ahead-logging wal dotnet-10 dotnet-11 efcore-11 net11 entity-framework orm database-provider high-performance async transactions locking queue background-service task-whenall sql-locking deadlock-prevention database-concurrency write-queue</PackageTags>
+        <PackageTags>sqlite sqlite3 efcore entity-framework entity-framework-core database-is-locked sqlite-busy sqlite-busy-snapshot sqlite-error-5 concurrency wal write-queue bulk-insert retry busy-timeout begin-immediate dotnet microsoft-data-sqlite dotnet-10 dotnet-11 efcore-10 efcore-11 netstandard2 thread-safe</PackageTags>
 
         <!-- 3. STRUCTURED RELEASE NOTES (Clear, SEO-optimized) -->
-        <PackageReleaseNotes>
-            <![CDATA[
-v11.0.0 — EF Core 11 / .NET 11, dependency servicing
-
-EF CORE 11
-• Adds a net11.0 target built against Microsoft.EntityFrameworkCore.Sqlite 11.0.0 and
-  Microsoft.Data.Sqlite 11.0.0 (SQLitePCLRaw 3.0.5).
-• net10.0 stays on EF Core 10.0.15. netstandard 2.0 stays on Microsoft.Data.Sqlite 10.0.15.
-  Microsoft.Data.Sqlite 11 no longer supports netstandard2.0, and EF Core 11 ships net11.0 only.
-• Public API is unchanged. Existing net10.0 and netstandard2.0 callers keep compiling.
-
-DEPENDENCIES
-• net10.0 and netstandard2.0 Microsoft.EntityFrameworkCore.Sqlite, Microsoft.Data.Sqlite,
-  and Microsoft.Extensions.* packages move from 10.0.12 to 10.0.15 (SQLitePCLRaw 2.1.13).
-
-BEHAVIOR
-• The command interceptor rewrites a command only when it is entirely a deferred BEGIN
-  (optional whitespace and one trailing semicolon). Batches, comments, trigger bodies,
-  savepoints, and BEGIN IMMEDIATE / EXCLUSIVE are not rewritten.
-• ExecuteWriteAsync retries SQLITE_BUSY when EF Core wraps it in DbUpdateException.
-
-NO PUBLIC API BREAKING CHANGES.
-]]>
-        </PackageReleaseNotes>
+        <PackageReleaseNotes>v11.0.0 adds EF Core 11 on net11.0 and keeps EF Core 10.0.x on net10.0. Public API is unchanged. Full notes: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/CHANGELOG.md</PackageReleaseNotes>
         <!-- =============================================== -->
 
         <!-- Repository & Project Info (Key Trust Signals) -->
@@ -143,7 +114,7 @@ NO PUBLIC API BREAKING CHANGES.
 
     <!-- Packaged Files -->
     <ItemGroup>
-        <None Include="..\README.md" Pack="true" PackagePath="\" />
+        <None Include="..\nuget-readme.md" Pack="true" PackagePath="README.md" />
         <None Include="res\logo.png" Pack="true" PackagePath="\" />
         <None Update="packages.lock.json">
           <CopyToOutputDirectory>Always</CopyToOutputDirectory>

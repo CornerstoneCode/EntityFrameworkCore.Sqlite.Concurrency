@@ -176,9 +176,9 @@ Speedup versus per-entity saves is about **4.5x at 1,000 entities** and about **
 
 The read benchmark has no concurrent writer, so it does not measure "reads during writes." On this run WAL reads were slower and the error bars are larger than the gap. Do not treat that as a WAL regression under write load; it is an idle-read result with N=3.
 
-### Earlier Windows run (not reproduced here)
+### Earlier Windows run
 
-A previous measurement on `.NET 10.0.2` / Windows 11 / Intel i7-13700K reported 4,500 ms versus 28 ms (~161x) for 1,000 entities, with a larger iteration count on the package side. This Linux VM's per-entity baseline was 240 ms, not 4.5 s, so that 161x figure is historical context only.
+An older Windows measurement used a much slower per-entity baseline than this Linux VM (240 ms here for 1,000 entities). Use the ShortRun table above as the current result: about 4.5x at 1,000 entities and about 100x at 10,000.
 
 Concurrent write benchmarks (`Task.WhenAll` with 50 concurrent writers) have no meaningful baseline — plain EF Core throws `SQLITE_BUSY` immediately under concurrent write load. The package handles 50 concurrent writers with zero exceptions.
 

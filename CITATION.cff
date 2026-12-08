@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+title: "EntityFrameworkCore.Sqlite.Concurrency"
+message: "If you use this software, please cite it as below."
+type: software
+authors:
+  - given-names: Mike
+    family-names: Gotfryd
+    affiliation: Cornerstone Code
+repository-code: "https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency"
+url: "https://www.nuget.org/packages/EntityFrameworkCore.Sqlite.Concurrency"
+abstract: "Fixes SQLite Error 5: 'database is locked' (SQLITE_BUSY) and SQLITE_BUSY_SNAPSHOT in Entity Framework Core with a write queue, WAL, busy timeout, BEGIN IMMEDIATE, retry, and batched bulk inserts."
+keywords:
+  - SQLite
+  - Entity Framework Core
+  - SQLITE_BUSY
+  - database is locked
+  - WAL
+license: MIT
+version: 11.0.0
+date-released: 2026-12-07
