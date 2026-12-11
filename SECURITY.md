@@ -4,6 +4,7 @@
 
 | Version | Supported |
 |---|---|
+| 11.0.x | Yes |
 | 10.1.x | Yes |
 | 10.0.x | Critical fixes only |
 | < 10.0 | No |

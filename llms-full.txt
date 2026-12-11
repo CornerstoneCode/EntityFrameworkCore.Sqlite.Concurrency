@@ -1,0 +1,58 @@
+# EntityFrameworkCore.Sqlite.Concurrency
+
+Fixes SQLite Error 5: 'database is locked' (SQLITE_BUSY) and SQLITE_BUSY_SNAPSHOT in Entity Framework Core.
+
+The exception people see:
+
+```
+Microsoft.Data.Sqlite.SqliteException: SQLite Error 5: 'database is locked'
+```
+
+Install:
+
+```bash
+dotnet add package EntityFrameworkCore.Sqlite.Concurrency
+```
+
+Usage:
+
+```csharp
+options.UseSqliteWithConcurrency("Data Source=app.db");
+builder.Services.AddConcurrentSqliteDbContext<AppDbContext>("Data Source=app.db");
+builder.Services.AddConcurrentSqliteDbContextFactory<AppDbContext>("Data Source=app.db");
+await context.BulkInsertOptimizedAsync(records);
+```
+
+## How do I fix SQLite database is locked in EF Core?
+
+Replace UseSqlite with UseSqliteWithConcurrency. That queues in-process writes, enables WAL, sets busy timeout, and upgrades a deferred BEGIN to BEGIN IMMEDIATE. Do not store the file on NFS or SMB.
+
+## What is SQLITE_BUSY_SNAPSHOT?
+
+Extended error 517. The message is still database is locked. A WAL read snapshot went stale because another writer committed. Retrying one statement is not enough. Roll back and rerun the whole operation. ExecuteWithRetryAsync and ExecuteWriteAsync do that. SQLITE_LOCKED (error 6) is not retried.
+
+## Does EF Core SQLite support concurrent writes?
+
+SQLite allows one writer. EF Core and Microsoft.Data.Sqlite throw SQLITE_BUSY when a second writer cannot get the lock. This package waits writers inside one process on a channel, in FIFO order. Other processes still use SQLite's busy timeout.
+
+## Should I use WAL mode with EF Core?
+
+Yes on a local disk. WAL lets readers proceed during one write. This package sets journal_mode=WAL. Cache=Shared is incompatible with WAL and is rejected. Use Pooling=true.
+
+## How do I do fast bulk inserts with SQLite in EF Core?
+
+Use BulkInsertOptimizedAsync. It chunks 1,000 rows, clears the change tracker, and holds the write queue for the import. ShortRun on a 4 vCPU Linux VM, .NET 10.0.15: 1,000 entities 240 ms per-entity SaveChanges vs 54 ms batched (about 4.5x); 10,000 entities 12.2 s vs 118 ms (about 100x). .NET 11.0.0: about 3.9x at 1,000 and about 105x at 10,000. Those ratios are against per-entity SaveChanges, not against an import that is already batched.
+
+## Which .NET and EF Core versions are supported?
+
+net11.0 uses EF Core 11.0.0 and Microsoft.Data.Sqlite 11.0.0. net10.0 uses EF Core 10.0.15 and Microsoft.Data.Sqlite 10.0.15. net8.0, net9.0, and netstandard2.0 get the connection layer only (SqliteConnectionEnhancer, SqliteConcurrencyOptions), not UseSqliteWithConcurrency. .NET Framework, UWP, and classic Xamarin are not supported.
+
+## When not to use a busy timeout alone
+
+PRAGMA busy_timeout retries for a while, then still returns SQLITE_BUSY if writers keep overlapping. A shared cache (Cache=Shared) breaks WAL snapshot rules. A retry loop that repeats one statement does not fix SQLITE_BUSY_SNAPSHOT.
+
+Package: https://www.nuget.org/packages/EntityFrameworkCore.Sqlite.Concurrency
+Source: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency
+Changelog: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/CHANGELOG.md
+FAQ: https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/docs/faq.md
+License: MIT. Author: Mike Gotfryd, Cornerstone Code.

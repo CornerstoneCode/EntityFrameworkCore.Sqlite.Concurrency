@@ -3,6 +3,8 @@
 If you're seeing any of these errors in your .NET application, this page explains what they
 mean, why they happen, and how **EntityFrameworkCore.Sqlite.Concurrency** fixes them.
 
+Questions phrased the way people search are answered in one sentence each in [faq.md](faq.md): how to fix SQLite database is locked in EF Core, what SQLITE_BUSY_SNAPSHOT is, whether EF Core SQLite supports concurrent writes, whether to use WAL, how to bulk insert, and which .NET and EF Core versions are supported.
+
 ---
 
 ## The Three Error Codes

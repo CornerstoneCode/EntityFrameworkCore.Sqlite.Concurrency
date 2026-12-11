@@ -29,7 +29,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: EntityFrameworkCore.Sqlite.Concurrency/packages.lock.json
 
@@ -47,10 +49,17 @@ jobs:
           fi
 
       - name: Restore dependencies
-        run: dotnet restore EntityFrameworkCore.Sqlite.Concurrency/EFCore.Sqlite.Concurrency.csproj
+        run: |
+          dotnet restore EntityFrameworkCore.Sqlite.Concurrency/EFCore.Sqlite.Concurrency.csproj
+          dotnet restore EFCore.Sqlite.Concurrency.Test/EFCore.Sqlite.Concurrency.Test.csproj
 
       - name: Build
-        run: dotnet build EntityFrameworkCore.Sqlite.Concurrency/EFCore.Sqlite.Concurrency.csproj -c Release --no-restore
+        run: |
+          dotnet build EntityFrameworkCore.Sqlite.Concurrency/EFCore.Sqlite.Concurrency.csproj -c Release --no-restore
+          dotnet build EFCore.Sqlite.Concurrency.Test/EFCore.Sqlite.Concurrency.Test.csproj -c Release --no-restore
+
+      - name: Test
+        run: dotnet test EFCore.Sqlite.Concurrency.Test/EFCore.Sqlite.Concurrency.Test.csproj -c Release --no-build
 
       - name: Pack
         run: dotnet pack EntityFrameworkCore.Sqlite.Concurrency/EFCore.Sqlite.Concurrency.csproj -c Release --no-build -o out
@@ -77,13 +86,13 @@ jobs:
             InvalidOperationException: A second operation was started on this context instance
             ```
 
-            One line change — no other modifications to your application code:
+            One line change - no other modifications to your application code:
 
             ```csharp
             // Before
             options.UseSqlite("Data Source=app.db");
 
-            // After — eliminates SQLITE_BUSY, serializes writes, enables WAL-mode parallel reads
+            // After - eliminates SQLITE_BUSY, serializes writes, enables WAL-mode parallel reads
             options.UseSqliteWithConcurrency("Data Source=app.db");
             ```
 
@@ -91,34 +100,25 @@ jobs:
 
             ## What's New in v${{ steps.get_version.outputs.VERSION }}
 
+            Full notes: [CHANGELOG](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/CHANGELOG.md).
+
+            ### EF Core 11 and .NET 11
+
+            v11.0.0 adds a `net11.0` build against EF Core 11 and Microsoft.Data.Sqlite 11. `net10.0` stays on EF Core 10.0.x. The connection layer remains `netstandard2.0` on Microsoft.Data.Sqlite 10.0.x, because Microsoft.Data.Sqlite 11 no longer supports `netstandard2.0`. Public API is unchanged.
+
             ### Channel-Based Write Queue
 
-            Replaces the per-database `SemaphoreSlim(1,1)` with a `Channel<IWriteRequest>`-based write queue backed by a single background writer.
-
-            Under concurrent write load, `SemaphoreSlim.Release()` wakes all N waiters simultaneously — N-1 immediately go back to sleep. This thundering-herd pattern causes CPU spikes and unfair scheduling. A `Channel<T>` parks callers in FIFO order and drains them one at a time. No wakeup storm. No API change required.
-
-            - New `SqliteWriteQueue` internal class owns the channel and the background writer loop
-            - New `WriteQueueCapacity` option: `null` = unbounded (default), integer = bounded with `BoundedChannelFullMode.Wait` for back-pressure
-            - Zero breaking changes
-
-            ### Bug Fixes
-
-            - `ThreadSafeSqliteContext.ExecuteWriteAsync` was ignoring registered options (always using defaults). Fixed via interceptor lookup.
-            - `BulkInsertSafeAsync` used `Skip/Take` in a loop — O(n^2) complexity. Replaced with `Chunk(1000)`.
-            - `BulkInsertSafeAsync` did not call `ChangeTracker.Clear()` between batches — memory grew linearly with entity count. Now cleared after each batch.
-
-            ### netstandard 2.0 Support
-
-            The connection and queue layer now targets `netstandard2.0`. EF Core-dependent APIs remain `net10.0`-only.
+            Writes are serialized by a `Channel<IWriteRequest>` and a single background writer (since v10.1.0). Callers park in FIFO order. `WriteQueueCapacity` (`null` = unbounded) applies back-pressure with `BoundedChannelFullMode.Wait`.
 
             ### Real BenchmarkDotNet Results
 
-            Measured on .NET 10.0.2 / Windows 11 / Intel i7-13700K:
+            Measured with BenchmarkDotNet ShortRun on Linux, 4 vCPU, .NET 10.0.15. See the performance guide for .NET 11 and the older Windows run.
 
             | Operation | Standard EF Core | This Package | Ratio |
             |---|---|---|---|
-            | Bulk insert — 1,000 entities | 4,500 ms | **28 ms** | ~161x faster |
-            | Concurrent writes — 50 tasks (`Task.WhenAll`) | throws `SQLITE_BUSY` | completes cleanly | N/A |
+            | Bulk insert - 1,000 entities (Linux ShortRun, .NET 10) | 240 ms | **54 ms** | ~4.5x |
+            | Bulk insert - 10,000 entities (same run) | 12.2 s | **118 ms** | ~100x |
+            | Concurrent writes - 50 tasks (`Task.WhenAll`) | throws `SQLITE_BUSY` | completes cleanly | N/A |
 
             ---
 
@@ -136,10 +136,10 @@ jobs:
 
             | Error | Cause | Fix |
             |---|---|---|
-            | `SQLite Error 5: 'database is locked'` (SQLITE_BUSY) | Multiple concurrent writers | Channel-based write queue — one writer at a time, all others wait in FIFO order |
+            | `SQLite Error 5: 'database is locked'` (SQLITE_BUSY) | Multiple concurrent writers | Channel-based write queue - one writer at a time, all others wait in FIFO order |
             | `SQLite Error 5: 'database is locked'` (SQLITE_BUSY_SNAPSHOT, code 517) | WAL read snapshot stale mid-transaction | `BEGIN IMMEDIATE` upgrade + full operation restart |
             | `A second operation was started on this context instance` | Shared `DbContext` across concurrent tasks | `IDbContextFactory<T>` registration |
-            | Slow bulk inserts | One `SaveChanges` per entity | `BulkInsertOptimizedAsync` — batched writes, ChangeTracker cleared per batch |
+            | Slow bulk inserts | One `SaveChanges` per entity | `BulkInsertOptimizedAsync` - batched writes, ChangeTracker cleared per batch |
 
             ---
 
@@ -154,7 +154,7 @@ jobs:
             ```csharp
             builder.Services.AddConcurrentSqliteDbContextFactory<AppDbContext>("Data Source=app.db");
 
-            // Each concurrent task gets its own context — writes are serialized automatically
+            // Each concurrent task gets its own context - writes are serialized automatically
             var tasks = ids.Select(async id =>
             {
                 await using var db = factory.CreateDbContext();
@@ -166,7 +166,7 @@ jobs:
 
             **Bulk import:**
             ```csharp
-            await context.BulkInsertOptimizedAsync(records); // 161x faster than SaveChanges-per-entity
+            await context.BulkInsertOptimizedAsync(records); // batched; see the performance guide for measured ratios
             ```
 
             ---
@@ -184,15 +184,17 @@ jobs:
 
             ## Requirements
 
-            - .NET 10.0+ (for EF Core APIs) or netstandard 2.0+ (for connection layer only)
-            - Entity Framework Core 10.0+
-            - Microsoft.Data.Sqlite 10.0+
+            - .NET 11 (EF Core 11 APIs), .NET 10 (EF Core 10 APIs), or netstandard 2.0 (connection layer only)
+            - Entity Framework Core 11 on `net11.0`, or Entity Framework Core 10.0.x on `net10.0`
+            - Microsoft.Data.Sqlite 11 on `net11.0`, or Microsoft.Data.Sqlite 10.0.x on `net10.0` and `netstandard2.0`
 
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push to NuGet
-        run: dotnet nuget push "out/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate --api-key ${{ secrets.NUGET_API_KEY }}
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: dotnet nuget push "out/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate --api-key "$NUGET_API_KEY"
 
       - name: Push to GitHub Packages
         run: dotnet nuget push "out/*.nupkg" --source https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json --skip-duplicate --api-key ${{ secrets.GITHUB_TOKEN }}

@@ -22,3 +22,12 @@ EFCore.Sqlite.Concurrency.Benchmarks/bin/
 EFCore.Sqlite.Concurrency.Benchmarks/obj/
 
 BenchmarkDotNet.Artifacts/
+
+out/
+**/out/
+
+*.nupkg
+*.snupkg
+
+.claude/settings.local.json
+*.DotSettings.user

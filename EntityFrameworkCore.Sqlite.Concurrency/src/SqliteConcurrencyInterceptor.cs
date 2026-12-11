@@ -153,23 +153,60 @@ public class SqliteConcurrencyInterceptor : DbCommandInterceptor, IDbConnectionI
     private void UpgradeToBeginImmediate(DbCommand command)
     {
         if (!_options.UpgradeTransactionsToImmediate) return;
+        if (!TryRewriteDeferredBegin(command.CommandText, out var rewritten)) return;
 
-        var text = command.CommandText.Trim();
-        if (!text.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase)) return;
-        if (text.Contains("IMMEDIATE", StringComparison.OrdinalIgnoreCase)) return;
-        if (text.Contains("EXCLUSIVE", StringComparison.OrdinalIgnoreCase)) return;
+        var original = command.CommandText;
+        command.CommandText = rewritten;
+        _logger?.LogDebug(
+            "Upgraded [{Original}] to BEGIN IMMEDIATE to prevent SQLITE_BUSY_SNAPSHOT " +
+            "mid-transaction. Set UpgradeTransactionsToImmediate = false to disable.",
+            original);
+    }
 
-        if (text.Equals("BEGIN", StringComparison.OrdinalIgnoreCase) ||
-            text.Equals("BEGIN TRANSACTION", StringComparison.OrdinalIgnoreCase) ||
-            text.Equals("BEGIN DEFERRED", StringComparison.OrdinalIgnoreCase) ||
-            text.Equals("BEGIN DEFERRED TRANSACTION", StringComparison.OrdinalIgnoreCase))
-        {
-            command.CommandText = "BEGIN IMMEDIATE";
-            _logger?.LogDebug(
-                "Upgraded [{Original}] to BEGIN IMMEDIATE to prevent SQLITE_BUSY_SNAPSHOT " +
-                "mid-transaction. Set UpgradeTransactionsToImmediate = false to disable.",
-                text);
-        }
+    /// <summary>
+    /// Rewrites a command that is only a deferred SQLite transaction start.
+    /// Returns <see langword="false"/> for every other statement, including batches,
+    /// comments, trigger bodies, savepoints, and BEGIN IMMEDIATE / EXCLUSIVE.
+    /// </summary>
+    internal static bool TryRewriteDeferredBegin(string? commandText, out string rewritten)
+    {
+        rewritten = commandText ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(commandText))
+            return false;
+
+        var text = commandText.Trim();
+
+        // Comments can hide a real statement or mention BEGIN in passing.
+        // Leave them untouched rather than guess which tokens are executable.
+        if (text.Contains("--", StringComparison.Ordinal) ||
+            text.Contains("/*", StringComparison.Ordinal) ||
+            text.Contains("*/", StringComparison.Ordinal))
+            return false;
+
+        if (!text.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // Already a reserved or exclusive write transaction.
+        if (text.IndexOf("IMMEDIATE", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            text.IndexOf("EXCLUSIVE", StringComparison.OrdinalIgnoreCase) >= 0)
+            return false;
+
+        // One trailing terminator only. A semicolon anywhere else means this command
+        // is a batch (BEGIN plus more SQL). Replacing the whole batch would drop that SQL.
+        if (text.EndsWith(';'))
+            text = text.Substring(0, text.Length - 1).TrimEnd();
+        if (text.IndexOf(';') >= 0)
+            return false;
+
+        var collapsed = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
+        if (!collapsed.Equals("BEGIN", StringComparison.OrdinalIgnoreCase) &&
+            !collapsed.Equals("BEGIN TRANSACTION", StringComparison.OrdinalIgnoreCase) &&
+            !collapsed.Equals("BEGIN DEFERRED", StringComparison.OrdinalIgnoreCase) &&
+            !collapsed.Equals("BEGIN DEFERRED TRANSACTION", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        rewritten = "BEGIN IMMEDIATE";
+        return true;
     }
 
     private static string TruncateCommand(string commandText)

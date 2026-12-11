@@ -1,0 +1,41 @@
+# EntityFrameworkCore.Sqlite.Concurrency
+
+> Fixes SQLite Error 5: 'database is locked' (SQLITE_BUSY) and SQLITE_BUSY_SNAPSHOT in Entity Framework Core by queuing in-process writes, enabling WAL, setting a busy timeout, upgrading BEGIN to BEGIN IMMEDIATE, retrying with backoff, and batching bulk inserts.
+
+NuGet package `EntityFrameworkCore.Sqlite.Concurrency` by Cornerstone Code (Mike Gotfryd). MIT license. Package version 11.0.0 tracks the EF Core major. Public API matches 10.1.1.
+
+Install:
+
+```bash
+dotnet add package EntityFrameworkCore.Sqlite.Concurrency
+```
+
+One-line usage:
+
+```csharp
+options.UseSqliteWithConcurrency("Data Source=app.db");
+```
+
+Key API:
+
+- `UseSqliteWithConcurrency` replaces `UseSqlite`
+- `AddConcurrentSqliteDbContext<T>` for one context per request
+- `AddConcurrentSqliteDbContextFactory<T>` when tasks run at the same time
+- `SaveChangesSerializedAsync` and `ExecuteWithRetryAsync`
+- `BulkInsertOptimizedAsync` for chunked inserts
+- `Cache=Shared` is rejected. Use pooling.
+
+Measured on Linux, 4 vCPU, BenchmarkDotNet ShortRun: about 4.5x vs per-entity SaveChanges at 1,000 rows, about 100x at 10,000 rows (.NET 10). .NET 11 was about 3.9x and about 105x on the same comparison.
+
+Supported targets: net11.0 (EF Core 11), net10.0 (EF Core 10.0.x). net8.0 and net9.0 get the netstandard2.0 connection layer only.
+
+## Docs
+
+- [README](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/README.md): install, usage, comparison with busy timeout and Cache=Shared
+- [FAQ](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/docs/faq.md): database is locked, SQLITE_BUSY_SNAPSHOT, concurrent writes, WAL, bulk insert, supported versions
+- [Troubleshooting SQLITE_BUSY](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/docs/troubleshooting-sqlite-busy.md): error 5, 517, and 6
+- [Performance guide](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/docs/performance-guide.md): measured numbers and PRAGMA tuning
+- [Migration guide](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/docs/migration-guide.md): upgrade from UseSqlite and from 10.x
+- [CHANGELOG](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/CHANGELOG.md): release history
+- [NuGet](https://www.nuget.org/packages/EntityFrameworkCore.Sqlite.Concurrency): package page
+- [Full text for models](https://github.com/CornerstoneCode/EntityFrameworkCore.Sqlite.Concurrency/blob/main/llms-full.txt): longer copy of the same facts

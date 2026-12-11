@@ -1,0 +1,36 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      microsoft-data-stack:
+        patterns:
+          - "Microsoft.EntityFrameworkCore*"
+          - "Microsoft.Data.Sqlite*"
+          - "Microsoft.Extensions*"
+    ignore:
+      # net10.0 and netstandard2.0 PackageReferences are the 10.0.x servicing line.
+      # A semver-major bump would rewrite those Version attributes to 11.x/12.x.
+      # EF Core 11 does not support net10.0, and Microsoft.Data.Sqlite 11 does not
+      # support netstandard2.0. Patch updates on each line (10.0.x and 11.0.x) still open.
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "Microsoft.Data.Sqlite*"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "Microsoft.Extensions*"
+        update-types:
+          - "version-update:semver-major"
+      # System.Threading.Channels is referenced only by the netstandard2.0 target,
+      # pinned to the same 10.0.x servicing line as Microsoft.Data.Sqlite.
+      - dependency-name: "System.Threading.Channels"
+        update-types:
+          - "version-update:semver-major"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
